@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>NEON DRIVE</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; overflow: hidden; background: #0a0518;
+    width: 100%; height: 100%; touch-action: none;
+    font-family: 'Courier New', monospace;
+  }
+  canvas { display: block; touch-action: none; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 10px 14px; pointer-events: none; z-index: 10;
+  }
+  .hud-box {
+    background: rgba(15,5,35,0.65);
+    border: 1px solid #ff2ec4;
+    box-shadow: 0 0 10px #ff2ec488, inset 0 0 10px #ff2ec433;
+    border-radius: 8px;
+    padding: 6px 12px;
+    color: #05f5ff;
+    text-shadow: 0 0 6px #05f5ff;
+    font-size: 15px;
+    letter-spacing: 1px;
+  }
+  #cash { color: #39ff8f; text-shadow: 0 0 6px #39ff8f; }
+
+  #minimap {
+    position: fixed; bottom: 14px; right: 14px;
+    width: 110px; height: 110px;
+    border: 1px solid #05f5ff;
+    box-shadow: 0 0 12px #05f5ff88;
+    border-radius: 8px;
+    background: rgba(10,5,25,0.7);
+    z-index: 10;
+  }
+
+  #intro {
+    position: fixed; inset: 0; z-index: 20;
+    background: radial-gradient(ellipse at center, #2a0a3d 0%, #0a0518 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #ff2ec4; text-align: center; padding: 20px;
+  }
+  #intro h1 {
+    font-size: 42px; margin: 0 0 6px; color: #05f5ff;
+    text-shadow: 0 0 20px #05f5ff, 0 0 40px #ff2ec4;
+    letter-spacing: 4px;
+  }
+  #intro p { color: #ffe36e; font-size: 15px; max-width: 320px; line-height: 1.6; text-shadow: 0 0 6px #ffe36e88;}
+  #intro button {
+    margin-top: 22px; padding: 14px 34px; font-size: 18px;
+    background: transparent; border: 2px solid #ff2ec4; color: #ff2ec4;
+    border-radius: 30px; box-shadow: 0 0 15px #ff2ec4aa;
+    letter-spacing: 2px; text-shadow: 0 0 8px #ff2ec4;
+  }
+
+  #toast {
+    position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+    color: #39ff8f; text-shadow: 0 0 10px #39ff8f; font-size: 16px;
+    opacity: 0; transition: opacity 0.4s; z-index: 15; pointer-events:none;
+    letter-spacing: 1px; background: rgba(10,5,25,0.6); padding: 4px 14px; border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div id="intro">
+  <h1>NEON DRIVE</h1>
+  <p>Открытый неоновый город. Держи палец на экране — машина едет и поворачивает к точке касания.<br><br>
+  Забирай жёлтые точки (заказы) и вези их на синие точки (доставка), зарабатывай кэш.</p>
+  <button id="startBtn">▶ ПОЕХАЛИ</button>
+</div>
+
+<div id="hud">
+  <div class="hud-box" id="cash">$ 0</div>
+  <div class="hud-box" id="missionInfo">Заказ: —</div>
+</div>
+
+<div id="toast"></div>
+<canvas id="minimap" width="110" height="110"></canvas>
+<canvas id="game"></canvas>
+
+<script>
+(function(){
+"use strict";
+
+// ---------- Setup ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const mmCanvas = document.getElementById('minimap');
+const mmCtx = mmCanvas.getContext('2d');
+let W, H;
+function resize(){ W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- World ----------
+const BLOCK = 420;
+const ROAD = 130;
+const GRID_N = 7; // 7x7 blocks
+const WORLD_W = GRID_N * (BLOCK + ROAD) + ROAD;
+const WORLD_H = WORLD_W;
+
+const palette = ['#ff2ec4', '#05f5ff', '#a259ff', '#ff7a1a', '#39ff8f'];
+
+// Buildings: array of {x,y,w,h,color,windows}
+const buildings = [];
+for (let gx = 0; gx < GRID_N; gx++) {
+  for (let gy = 0; gy < GRID_N; gy++) {
+    const bx = ROAD + gx * (BLOCK + ROAD);
+    const by = ROAD + gy * (BLOCK + ROAD);
+    // skip a few blocks to make plazas
+    if ((gx === 3 && gy === 3) || (gx === 1 && gy === 5) || (gx === 5 && gy === 1)) continue;
+    // 1-4 buildings per block
+    const count = 1 + Math.floor(Math.random() * 3);
+    const cellW = BLOCK / (count <= 2 ? 1 : 2);
+    for (let i = 0; i < count; i++) {
+      const margin = 26;
+      const w = BLOCK/(count>2?2:1) - margin*1.5;
+      const h = BLOCK/(count>2?2:1) - margin*1.5;
+      const col = (count > 2) ? i % 2 : 0;
+      const row = (count > 2) ? Math.floor(i/2) : 0;
+      const offX = margin + col * (BLOCK/2);
+      const offY = margin + row * (BLOCK/2);
+      buildings.push({
+        x: bx + offX, y: by + offY,
+        w: Math.max(60, w), h: Math.max(60, h),
+        color: palette[Math.floor(Math.random()*palette.length)],
+        seed: Math.random()*1000
+      });
+    }
+  }
+}
+
+// palm trees scattered near road edges
+const palms = [];
+for (let i = 0; i < 90; i++) {
+  palms.push({
+    x: Math.random() * WORLD_W,
+    y: Math.random() * WORLD_H,
+    s: 0.7 + Math.random()*0.8
+  });
+}
+// keep palms only on roads (so they don't overlap buildings) - simple check
+function isOnRoad(x, y) {
+  const cell = BLOCK + ROAD;
+  const mx = ((x % cell) + cell) % cell;
+  const my = ((y % cell) + cell) % cell;
+  return mx < ROAD || my < ROAD;
+}
+const roadPalms = palms.filter(p => isOnRoad(p.x, p.y));
+
+function rectsOverlap(ax,ay,aw,ah, bx,by,bw,bh){
+  return ax < bx+bw && ax+aw > bx && ay < by+bh && ay+ah > by;
+}
+
+// ---------- Player car ----------
+const car = {
+  x: WORLD_W/2, y: WORLD_H/2, angle: -Math.PI/2,
+  speed: 0, maxSpeed: 6.2, accel: 0.22, friction: 0.045, turnRate: 0.055,
+  w: 34, h: 18
+};
+
+// ---------- Touch control ----------
+let touching = false, touchX = 0, touchY = 0;
+function setTouch(clientX, clientY){
+  const rect = canvas.getBoundingClientRect();
+  touchX = clientX - rect.left; touchY = clientY - rect.top;
+}
+canvas.addEventListener('pointerdown', e => { touching = true; setTouch(e.clientX, e.clientY); });
+canvas.addEventListener('pointermove', e => { if (touching) setTouch(e.clientX, e.clientY); });
+window.addEventListener('pointerup', () => { touching = false; });
+window.addEventListener('pointercancel', () => { touching = false; });
+
+// ---------- Camera ----------
+const camera = { x: 0, y: 0 };
+function updateCamera(){
+  camera.x = Math.max(0, Math.min(WORLD_W - W, car.x - W/2));
+  camera.y = Math.max(0, Math.min(WORLD_H - H, car.y - H/2));
+}
+
+// ---------- Missions ----------
+let cash = 0;
+let missionState = 'pickup'; // 'pickup' or 'dropoff'
+let pickup = null, dropoff = null;
+let missionCount = 0;
+
+function randomPointOnMap(){
+  return { x: 100 + Math.random()*(WORLD_W-200), y: 100 + Math.random()*(WORLD_H-200) };
+}
+function newPickup(){
+  pickup = randomPointOnMap();
+  missionState = 'pickup';
+  updateMissionHUD();
+}
+function newDropoff(){
+  dropoff = randomPointOnMap();
+  missionState = 'dropoff';
+  updateMissionHUD();
+}
+function updateMissionHUD(){
+  const el = document.getElementById('missionInfo');
+  el.textContent = missionState === 'pickup' ? 'Забрать заказ →' : 'Везём заказ →';
+}
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(()=>{ t.style.opacity = 0; }, 1400);
+}
+newPickup();
+
+function angleDiff(a, b){
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI*2;
+  while (d < -Math.PI) d += Math.PI*2;
+  return d;
+}
+
+// ---------- Update ----------
+function update(){
+  if (touching) {
+    const worldTX = touchX + camera.x, worldTY = touchY + camera.y;
+    const targetAngle = Math.atan2(worldTY - car.y, worldTX - car.x);
+    const diff = angleDiff(car.angle, targetAngle);
+    car.angle += Math.max(-car.turnRate, Math.min(car.turnRate, diff)) * (0.5 + Math.min(1, Math.abs(car.speed)/2));
+    const dist = Math.hypot(worldTX-car.x, worldTY-car.y);
+    if (dist > 12) car.speed = Math.min(car.maxSpeed, car.speed + car.accel);
+    else car.speed *= 0.9;
+  } else {
+    car.speed *= (1 - car.friction*2);
+    if (Math.abs(car.speed) < 0.02) car.speed = 0;
+  }
+  car.speed *= (1 - car.friction*0.15);
+
+  const nx = car.x + Math.cos(car.angle) * car.speed;
+  const ny = car.y + Math.sin(car.angle) * car.speed;
+
+  // collision vs buildings (simple AABB vs circle-ish)
+  let blocked = false;
+  const cr = 16;
+  for (const b of buildings) {
+    if (nx+cr > b.x && nx-cr < b.x+b.w && ny+cr > b.y && ny-cr < b.y+b.h) { blocked = true; break; }
+  }
+  if (!blocked) { car.x = nx; car.y = ny; }
+  else { car.speed *= -0.3; }
+
+  car.x = Math.max(20, Math.min(WORLD_W-20, car.x));
+  car.y = Math.max(20, Math.min(WORLD_H-20, car.y));
+
+  // mission logic
+  const target = missionState === 'pickup' ? pickup : dropoff;
+  if (target) {
+    const d = Math.hypot(car.x-target.x, car.y-target.y);
+    if (d < 45) {
+      if (missionState === 'pickup') {
+        showToast('Заказ забран!');
+        newDropoff();
+      } else {
+        missionCount++;
+        const reward = 80 + Math.floor(Math.random()*140);
+        cash += reward;
+        document.getElementById('cash').textContent = '$ ' + cash;
+        showToast('+$' + reward + ' доставлено!');
+        newPickup();
+      }
+    }
+  }
+
+  updateCamera();
+}
+
+// ---------- Render ----------
+function drawGlowRect(x,y,w,h,color,glow){
+  ctx.save();
+  ctx.shadowColor = color; ctx.shadowBlur = glow;
+  ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.fillStyle = 'rgba(15,8,30,0.85)';
+  ctx.fillRect(x,y,w,h);
+  ctx.strokeRect(x,y,w,h);
+  ctx.restore();
+}
+
+function drawBuilding(b){
+  const sx = b.x - camera.x, sy = b.y - camera.y;
+  if (sx+b.w < -50 || sx > W+50 || sy+b.h < -50 || sy > H+50) return;
+  drawGlowRect(sx, sy, b.w, b.h, b.color, 14);
+  // windows
+  ctx.save();
+  ctx.fillStyle = b.color;
+  ctx.globalAlpha = 0.55;
+  const cols = Math.max(2, Math.floor(b.w/18));
+  const rows = Math.max(2, Math.floor(b.h/18));
+  for (let i=0;i<cols;i++){
+    for (let j=0;j<rows;j++){
+      if (Math.sin(b.seed + i*3.1 + j*1.7) > 0.15) {
+        ctx.fillRect(sx + 6 + i*(b.w-12)/cols, sy + 6 + j*(b.h-12)/rows, 5, 5);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawPalm(p){
+  const sx = p.x - camera.x, sy = p.y - camera.y;
+  if (sx < -30 || sx > W+30 || sy < -30 || sy > H+30) return;
+  ctx.save();
+  ctx.translate(sx, sy); ctx.scale(p.s, p.s);
+  ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0,10); ctx.lineTo(0,-14); ctx.stroke();
+  ctx.strokeStyle = '#39ff8f'; ctx.lineWidth = 2;
+  for (let a=0;a<5;a++){
+    const ang = -Math.PI/2 + (a-2)*0.5;
+    ctx.beginPath(); ctx.moveTo(0,-14);
+    ctx.lineTo(Math.cos(ang)*16, -14 + Math.sin(ang)*10);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMarker(target, color, label){
+  if (!target) return;
+  const sx = target.x - camera.x, sy = target.y - camera.y;
+  const t = performance.now()/300;
+  const pulse = 6 + Math.sin(t)*3;
+  ctx.save();
+  ctx.shadowColor = color; ctx.shadowBlur = 20;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(sx, sy, 10+pulse*0.4, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // off-screen arrow indicator
+  if (sx < 0 || sx > W || sy < 0 || sy > H) {
+    const cx = W/2, cy = H/2;
+    const ang = Math.atan2(sy-cy, sx-cx);
+    const ex = cx + Math.cos(ang) * (Math.min(W,H)/2 - 40);
+    const ey = cy + Math.sin(ang) * (Math.min(W,H)/2 - 40);
+    ctx.save();
+    ctx.translate(ex,ey); ctx.rotate(ang);
+    ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(14,0); ctx.lineTo(-8,8); ctx.lineTo(-8,-8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawCar(){
+  const sx = car.x - camera.x, sy = car.y - camera.y;
+  ctx.save();
+  ctx.translate(sx, sy); ctx.rotate(car.angle);
+  ctx.shadowColor = '#05f5ff'; ctx.shadowBlur = 18;
+  ctx.fillStyle = '#151022';
+  ctx.strokeStyle = '#05f5ff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(-car.w/2, -car.h/2, car.w, car.h, 5);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff2ec4';
+  ctx.fillRect(-car.w/2+4, -3, car.w-8, 6);
+  ctx.fillStyle = '#ffe36e'; ctx.shadowBlur = 10; ctx.shadowColor = '#ffe36e';
+  ctx.fillRect(car.w/2-4, -car.h/2+2, 3, car.h-4);
+  ctx.restore();
+}
+
+function drawBackground(){
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, '#2a0a3d');
+  grad.addColorStop(0.5, '#170a2e');
+  grad.addColorStop(1, '#0a0518');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,H);
+}
+
+function drawRoadLines(){
+  ctx.save();
+  ctx.strokeStyle = '#ffe36e'; ctx.globalAlpha = 0.35; ctx.lineWidth = 3;
+  ctx.setLineDash([16,18]);
+  const cell = BLOCK + ROAD;
+  const startGX = Math.floor(camera.x / cell) - 1;
+  const endGX = Math.ceil((camera.x+W) / cell) + 1;
+  const startGY = Math.floor(camera.y / cell) - 1;
+  const endGY = Math.ceil((camera.y+H) / cell) + 1;
+  for (let gx = startGX; gx <= endGX; gx++) {
+    const rx = gx*cell + ROAD/2 - camera.x;
+    ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx, H); ctx.stroke();
+  }
+  for (let gy = startGY; gy <= endGY; gy++) {
+    const ry = gy*cell + ROAD/2 - camera.y;
+    ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(W, ry); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function render(){
+  drawBackground();
+  drawRoadLines();
+  for (const p of roadPalms) drawPalm(p);
+  for (const b of buildings) drawBuilding(b);
+  if (missionState === 'pickup') drawMarker(pickup, '#ffe36e');
+  else drawMarker(dropoff, '#05f5ff');
+  drawCar();
+}
+
+function renderMinimap(){
+  mmCtx.clearRect(0,0,110,110);
+  const scale = 100 / WORLD_W;
+  mmCtx.fillStyle = 'rgba(10,5,25,0.4)';
+  mmCtx.fillRect(0,0,110,110);
+  mmCtx.fillStyle = '#3a2a55';
+  for (const b of buildings) {
+    mmCtx.fillRect(5 + b.x*scale, 5 + b.y*scale, Math.max(1,b.w*scale), Math.max(1,b.h*scale));
+  }
+  const target = missionState === 'pickup' ? pickup : dropoff;
+  if (target) {
+    mmCtx.fillStyle = missionState === 'pickup' ? '#ffe36e' : '#05f5ff';
+    mmCtx.beginPath(); mmCtx.arc(5+target.x*scale, 5+target.y*scale, 3, 0, Math.PI*2); mmCtx.fill();
+  }
+  mmCtx.fillStyle = '#ff2ec4';
+  mmCtx.beginPath(); mmCtx.arc(5+car.x*scale, 5+car.y*scale, 3, 0, Math.PI*2); mmCtx.fill();
+}
+
+function loop(){
+  update();
+  render();
+  renderMinimap();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  document.getElementById('intro').style.display = 'none';
+  updateCamera();
+  loop();
+});
+
+})();
+</script>
+</body>
+</html>
