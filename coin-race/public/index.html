@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Заезд за скидкой</title>
+<meta name="description" content="Собирайте монеты на трассе Сеул — Москва и превращайте их в скидку на авто.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17181b">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="loading">
+<canvas id="scene" aria-label="Гоночная трасса"></canvas>
+<div id="flash"></div>
+
+<header class="brand"><img src="logo.svg" alt="DI Auto Trading" width="111" height="37"></header>
+<button id="muteBtn" class="icon" type="button" aria-label="Звук выключен" aria-pressed="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>
+</button>
+
+<main>
+  <section data-view="loading" class="center"><p id="loadText">Прогреваем двигатель…</p></section>
+
+  <section data-view="lead" class="sheet" hidden>
+    <h1>Заезд за скидкой до&nbsp;<em><span id="maxSum">10&nbsp;000</span>&nbsp;₽</em></h1>
+    <p class="lead">Собирайте монеты на трассе Сеул&nbsp;— Москва. Одна монета на счету&nbsp;— один рубль скидки на авто.</p>
+    <form id="leadForm" novalidate>
+      <button id="contactBtn" class="btn" type="button" hidden>Отправить номер из Telegram</button>
+      <label for="phone">Телефон, за которым закрепим скидку</label>
+      <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 999 123-45-67" maxlength="24" aria-describedby="formErr">
+      <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="check"><input id="consent" type="checkbox"><span>Соглашаюсь с&nbsp;<span id="policy">обработкой персональных данных</span></span></label>
+      <p id="formErr" class="err" role="alert" hidden></p>
+      <button id="leadBtn" class="btn" type="submit">На старт</button>
+      <p id="demoNote" class="note" hidden>Демоверсия: номер никуда не отправляется.</p>
+    </form>
+  </section>
+
+  <section data-view="home" class="sheet" hidden>
+    <h2>Ваша скидка</h2>
+    <p class="sum"><strong id="homeSum">0 ₽</strong> <span id="homeMax"></span></p>
+    <div id="homeRoute" class="route" aria-hidden="true"></div>
+    <p id="homeHint" class="lead"></p>
+    <p id="homeErr" class="err" role="alert" hidden></p>
+    <button id="playBtn" class="btn" type="button">На старт</button>
+    <button id="homeClaim" class="btn ghost" type="button">Забрать скидку</button>
+  </section>
+
+  <section data-view="game" class="hud" hidden>
+    <div class="score"><i class="coin"></i><strong id="coins">0</strong></div>
+    <div class="wallet"><span id="hudSum"></span><i><b id="hudBar"></b></i></div>
+    <div id="lives" role="img" aria-label="Осталось попыток: 3"><i></i><i></i><i></i></div>
+    <button id="pauseBtn" class="icon" type="button" aria-label="Пауза"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+    <div id="toast" role="status"></div>
+    <div id="count" hidden></div>
+    <p id="help" hidden><span class="touch">Смахивайте или нажимайте слева и&nbsp;справа, чтобы менять полосу</span><span class="keys">Стрелки ← и → меняют полосу</span></p>
+    <div id="pause" hidden><h2>Пауза</h2><button id="resumeBtn" class="btn" type="button">Продолжить</button></div>
+  </section>
+
+  <section data-view="over" class="sheet" hidden>
+    <h2 id="overTitle">Заезд окончен</h2>
+    <p class="got"><i class="coin"></i><strong id="overCoins">+0</strong> за заезд</p>
+    <div class="total"><span>Скидка</span><strong id="overSum">0 ₽</strong></div>
+    <div id="overRoute" class="route" aria-hidden="true"></div>
+    <p id="overLeft" class="lead"></p>
+    <p id="overErr" class="err" role="alert" hidden></p>
+    <button id="retryBtn" class="btn" type="button" hidden>Отправить результат</button>
+    <button id="againBtn" class="btn" type="button">Ещё заезд</button>
+    <button id="overClaim" class="btn ghost" type="button">Забрать скидку</button>
+  </section>
+
+  <section data-view="claim" class="sheet" hidden>
+    <h2 id="claimSum"></h2>
+    <div class="promo"><strong id="promo"></strong><button id="copyBtn" type="button">Скопировать</button></div>
+    <p class="lead">Мы получили запрос. Менеджер свяжется с вами по указанному номеру. Промокод пригодится в разговоре.</p>
+    <a id="managerLink" class="btn" target="_blank" rel="noopener" hidden>Написать менеджеру</a>
+    <button id="claimBack" class="btn ghost" type="button">Собрать больше</button>
+  </section>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
