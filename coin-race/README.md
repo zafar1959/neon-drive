@@ -11,20 +11,17 @@
 
 Монеты копятся между заездами по номеру телефона, потолок 10 000. Курс по умолчанию: 1 монета = 1 ₽ (`COIN_RATE`). Сервер не начислит больше, чем реально собрать за время заезда. Если Telegram недоступен, лид остаётся в базе и отправляется повторно.
 
-## Запуск
+## Запуск на сервере
 
-1. В @BotFather: `/newbot`, скопировать токен.
-2. Скопировать `.env.example` в `.env` и заполнить.
-3. Запустить (нужен Docker и домен с https):
+Нужен чистый сервер Ubuntu 22.04/24.04 (1 ГБ памяти хватит) и поддомен, A-запись которого указывает на IP сервера. Войти на сервер под root и вставить:
 
-   ```
-   docker build -t coin-race .
-   docker run -d --restart unless-stopped --env-file .env -p 3000:3000 -v coin-race:/data coin-race
-   ```
+```
+curl -fsSL https://raw.githubusercontent.com/zafar1959/neon-drive/claude/bold-ptolemy-l3q8t2/coin-race/install.sh | bash
+```
 
-   Без Docker, на Node.js 22.13+: `node --env-file=.env server/index.js`. Ставить зависимости для запуска не нужно.
-4. Добавить бота в чат для лидов, написать там `/id`, вписать число в `LEADS_CHAT_ID`, перезапустить.
-5. Написать боту `/start` и пройти путь клиента.
+Скрипт поставит Docker, включит https, спросит адрес, токен бота и ID чата. Повторный запуск обновляет игру, лиды и настройки сохраняются. Настройки: `/opt/neon-drive/coin-race/.env`, после правки: `docker compose up -d` в той же папке.
+
+Если на сервере уже есть nginx и другие сайты: `docker build -t coin-race .`, затем `docker run -d --restart unless-stopped --env-file .env -p 127.0.0.1:3000:3000 -v coin-race:/data coin-race` и проксировать на порт 3000. Описание настроек: `.env.example` (для `docker run` значения пишутся без кавычек).
 
 База лежит в томе `/data`. Сохраняйте его при обновлениях и делайте копии.
 

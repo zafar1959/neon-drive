@@ -1,0 +1,20 @@
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+      DB_PATH: /data/leads.db
+      TRUST_PROXY: "1"
+    volumes: [leads:/data]
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [game]
+    command: caddy reverse-proxy --from ${DOMAIN:?укажите DOMAIN в .env} --to game:3000
+    ports: ["80:80", "443:443"]
+    volumes: [certs:/data]
+volumes:
+  leads:
+  certs:
