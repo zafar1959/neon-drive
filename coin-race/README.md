@@ -38,21 +38,19 @@
 - Бот: `https://t.me/ИМЯ_БОТА?start=vk_ads`, метка `vk_ads` придёт в лиде
 - Сайт: обычные UTM-метки или `?from=banner`
 
-## Встроить в Tilda
+## Поставить на сайт (Tilda)
 
-Блок T123 (HTML-код), адрес замените на свой:
+Блок T123 (HTML-код) внизу страницы, адрес замените на свой:
 
 ```html
-<div id="di-race"></div>
-<script>
-  var f = document.createElement('iframe');
-  f.src = 'https://game.example.ru/' + location.search;
-  f.allow = 'autoplay; clipboard-write';
-  f.title = 'Заезд за скидкой';
-  f.style.cssText = 'width:100%;height:min(760px,100vh);border:0;border-radius:20px;display:block';
-  document.getElementById('di-race').appendChild(f);
-</script>
+<script src="https://game.example.ru/widget.js" data-delay="12" data-days="7" async></script>
 ```
+
+Через 12 секунд в углу появится карточка с предложением сыграть. Закрыл человек карточку или открыл игру, и она не показывается 7 дней. `data-delay="off"` отключает карточку, `data-side="left"` переносит её влево, если справа стоит чат.
+
+Отдельный блок на странице: ещё один T123 в нужном месте с кодом `<div data-di-race></div>`. Любая кнопка Tilda со ссылкой `#race` тоже открывает игру.
+
+UTM-метки страницы и адрес сайта попадают в лид.
 
 ## Перед запуском рекламы
 
